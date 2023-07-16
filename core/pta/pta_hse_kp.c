@@ -10,8 +10,8 @@
 
 #define PTA_NAME "pta.hse_kp"
 
-static TEE_Result hse_kp_provision_cmd(uint32_t ptypes,
-				       TEE_Param params[TEE_NUM_PARAMS])
+static TEE_Result hse_auth_symkey_provision(uint32_t ptypes,
+					    TEE_Param params[TEE_NUM_PARAMS])
 {
 	if (ptypes != TEE_PARAM_TYPES(TEE_PARAM_TYPE_MEMREF_INPUT,
 				      TEE_PARAM_TYPE_VALUE_INPUT,
@@ -28,9 +28,9 @@ static TEE_Result hse_kp_provision_cmd(uint32_t ptypes,
 	if (params[1].value.a > UINT8_MAX || params[1].value.b > UINT8_MAX)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	return hse_provision_sym_key(params[0].memref.buffer,
-				     params[1].value.a,
-				     params[1].value.b);
+	return hse_provision_auth_symkey(params[0].memref.buffer,
+					 params[1].value.a,
+					 params[1].value.b);
 }
 
 static TEE_Result invoke_command(void *session_ctx __maybe_unused,
@@ -40,8 +40,8 @@ static TEE_Result invoke_command(void *session_ctx __maybe_unused,
 	TEE_Result res;
 
 	switch (cmd) {
-	case PTA_CMD_SYM_KEY_PROVISION:
-		res = hse_kp_provision_cmd(ptypes, params);
+	case PTA_CMD_AUTH_SYM_KEY_PROVISION:
+		res = hse_auth_symkey_provision(ptypes, params);
 		break;
 
 	default:

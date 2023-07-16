@@ -52,9 +52,9 @@ static TEE_Result verify_key_info(hseKeyType_t key_type, uint32_t bits_size,
 	return ret;
 }
 
-TEE_Result hse_provision_sym_key(void *payload,
-				 uint8_t key_group,
-				 uint8_t key_slot)
+TEE_Result hse_provision_auth_sym_key(void *payload,
+				      uint8_t key_group,
+				      uint8_t key_slot)
 {
 	HSE_SRV_DESC_INIT(srv_desc);
 	hseImportKeySrv_t *import_key_req = &srv_desc.hseSrv.importKeyReq;
