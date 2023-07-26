@@ -101,6 +101,8 @@ ifeq ($(call hse-one-enabled,RSA ECC),y)
 $(call force,CFG_CRYPTO_DRV_ACIPHER,y)
 endif
 
+CFG_NXP_HSE_PBKDF2_DRV ?= y
+
 # Other features provided by HSE
 
 # Enable HSE True Random Generation Driver
@@ -119,6 +121,22 @@ CFG_HSE_KP_PTA ?= y
 # The HSE Driver can operate with key handles embedded in the
 # key buffers besides using just plain key material.
 CFG_HSE_EMBED_KEYHANDLES ?= y
+
+ifneq ($(CFG_HSE_EMBED_KEYHANDLES), y)
+# # # DEBUG ONLY, DO NOT ENABLE IN PRODUCTION # # #
+#
+# Allow the PBKDF2 derived key to be exportable as a blob encrypted with
+# a dummy key with known value. Never needed, not even for tests, if embedded
+# key handles are available. You must explicitly set this to 'y' even if
+# embedded key handles are _not_ available.
+CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG = y
+ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
+# First key slot from the second group (AES-256) from NVM catalog
+CFG_HSE_PBKDF2_DUMMY_KEK_SLOT_ID=4
+CFG_HSE_PBKDF2_DUMMY_KEK_GROUP_ID=8
+$(call force,CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG,y)
+endif
+endif
 
 $(call force,HSE_NVM_CATALOG,1)
 $(call force,HSE_RAM_CATALOG,2)
@@ -153,8 +171,12 @@ endef
 # groups can only reside in the NVM catalog (by HSE Firmware design)
 
 $(eval $(call hse-keygroup-define, AES, $(HSE_RAM_CATALOG), 2, 7))
-$(eval $(call hse-keygroup-define, HMAC, $(HSE_RAM_CATALOG), 4, 3))
 $(eval $(call hse-keygroup-define, SHARED_SECRET, $(HSE_RAM_CATALOG), 3, 1))
+$(eval $(call hse-keygroup-define, HMAC, $(HSE_RAM_CATALOG), 4, 3))
+# UNIT TEST / DEBUG ONLY
+ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
+$(eval $(call hse-keygroup-define, AES_NVM, $(HSE_NVM_CATALOG), 8, 10))
+endif
 $(eval $(call hse-keygroup-define, ECCPAIR, $(HSE_NVM_CATALOG), 10, 1))
 $(eval $(call hse-keygroup-define, ECCPUB, $(HSE_NVM_CATALOG), 11, 1))
 $(eval $(call hse-keygroup-define, RSAPAIR, $(HSE_NVM_CATALOG), 12, 2))
