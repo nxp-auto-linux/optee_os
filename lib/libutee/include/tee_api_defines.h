@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2014, STMicroelectronics International N.V.
  * Copyright (c) 2022, Linaro Limited
+ * Copyright 2023-2024 NXP
  */
 
 /* Based on GP TEE Internal Core API Specification Version 1.3.1 */
@@ -301,6 +302,8 @@
 #define TEE_ALG_HMAC_SHA384                     0x30000005
 #define TEE_ALG_HMAC_SHA512                     0x30000006
 #define TEE_ALG_HMAC_SM3                        0x30000007
+#define TEE_ALG_HMAC_SHA512_224                 0x30000008
+#define TEE_ALG_HMAC_SHA512_256                 0x30000009
 #define TEE_ALG_HMAC_SHA3_224                   0x30000008
 #define TEE_ALG_HMAC_SHA3_256                   0x30000009
 #define TEE_ALG_HMAC_SHA3_384                   0x3000000A

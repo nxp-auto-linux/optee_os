@@ -13,8 +13,11 @@
 #define HSE_CHANNEL_ANY    0xACu /* use any channel, no request ordering */
 #define HSE_CHANNEL_ADM    0u /* channel reserved for administrative services */
 
+#define HSE_SRV_TYPE_INIT(stype, sname)	\
+	typeof(stype) (sname) = {0}
+
 #define HSE_SRV_DESC_INIT(sname)  \
-	hseSrvDescriptor_t ((sname)) = {0} \
+	HSE_SRV_TYPE_INIT(hseSrvDescriptor_t, (sname))
 
 /**
  * enum hse_ch_type - channel type
