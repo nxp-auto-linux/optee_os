@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 /*
  * Copyright (c) 2014, Linaro Limited
+ * Copyright 2023-2024 NXP
  */
 
 #include <crypto/crypto.h>
@@ -68,10 +69,10 @@ static TEE_Result pbkdf2_f(uint8_t *out, size_t len, uint32_t idx,
 	return TEE_SUCCESS;
 }
 
-TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
-			   size_t password_len, const uint8_t *salt,
-			   size_t salt_len, uint32_t iteration_count,
-			   uint8_t *derived_key, size_t derived_key_len)
+TEE_Result __weak tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
+				  size_t password_len, const uint8_t *salt,
+				  size_t salt_len, uint32_t iteration_count,
+				  uint8_t *derived_key, size_t derived_key_len)
 {
 	TEE_Result res;
 	size_t i, l, r;

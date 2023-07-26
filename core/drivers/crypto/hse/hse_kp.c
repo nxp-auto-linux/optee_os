@@ -149,7 +149,7 @@ TEE_Result hse_provision_auth_symkey(void *payload,
 	hseImportKeySrv_t *import_key_req = &srv_desc.hseSrv.importKeyReq;
 	hseCipherScheme_t *cipher_scheme = &import_key_req->cipher.cipherScheme;
 	TEE_Result ret = TEE_SUCCESS;
-	struct hse_buf *keyinfo_buff, *tag, *iv, *enckey;
+	struct hse_buf *keyinfo_buff, *tag = NULL, *iv = NULL, *enckey = NULL;
 	hseKeyHandle_t key_handle;
 	hseKeyInfo_t key_info;
 	uint16_t keylen[3] = {0, 0, 0};

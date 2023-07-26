@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2014-2021, Linaro Limited
  * Copyright (c) 2021, SumUp Services GmbH
+ * Copyright 2023-2024 NXP
  */
 
 #ifndef TEE_API_DEFINES_EXTENSIONS_H
@@ -78,7 +79,17 @@
  * https://www.ietf.org/rfc/rfc2898.txt
  */
 
-#define TEE_ALG_PBKDF2_HMAC_SHA1_DERIVE_KEY 0x800020C2
+/*
+ * Must be kept in sync with the TEE_ALG_HMAC_SHA** definitions
+ * from tee_api_defines.h
+ */
+#define TEE_ALG_PBKDF2_HMAC_SHA1_DERIVE_KEY        0x800020C2
+#define TEE_ALG_PBKDF2_HMAC_SHA224_DERIVE_KEY      0x800030C2
+#define TEE_ALG_PBKDF2_HMAC_SHA256_DERIVE_KEY      0x800040C2
+#define TEE_ALG_PBKDF2_HMAC_SHA384_DERIVE_KEY      0x800050C2
+#define TEE_ALG_PBKDF2_HMAC_SHA512_DERIVE_KEY      0x800060C2
+#define TEE_ALG_PBKDF2_HMAC_SHA512_224_DERIVE_KEY  0x800080C2
+#define TEE_ALG_PBKDF2_HMAC_SHA512_256_DERIVE_KEY  0x800090C2
 
 #define TEE_TYPE_PBKDF2_PASSWORD            0xA10000C2
 

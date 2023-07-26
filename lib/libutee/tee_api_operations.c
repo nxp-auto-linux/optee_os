@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2014, STMicroelectronics International N.V.
  * Copyright (c) 2021, SumUp Services GmbH
+ * Copyright 2023-2024 NXP
  */
 #include <assert.h>
 #include <config.h>
@@ -254,6 +255,12 @@ TEE_Result TEE_AllocateOperation(TEE_OperationHandle *operation,
 	case TEE_ALG_CONCAT_KDF_SHA384_DERIVE_KEY:
 	case TEE_ALG_CONCAT_KDF_SHA512_DERIVE_KEY:
 	case TEE_ALG_PBKDF2_HMAC_SHA1_DERIVE_KEY:
+	case TEE_ALG_PBKDF2_HMAC_SHA224_DERIVE_KEY:
+	case TEE_ALG_PBKDF2_HMAC_SHA256_DERIVE_KEY:
+	case TEE_ALG_PBKDF2_HMAC_SHA384_DERIVE_KEY:
+	case TEE_ALG_PBKDF2_HMAC_SHA512_DERIVE_KEY:
+	case TEE_ALG_PBKDF2_HMAC_SHA512_224_DERIVE_KEY:
+	case TEE_ALG_PBKDF2_HMAC_SHA512_256_DERIVE_KEY:
 	case TEE_ALG_SM2_KEP:
 	case TEE_ALG_X25519:
 		if (mode != TEE_MODE_DERIVE)
