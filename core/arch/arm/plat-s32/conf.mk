@@ -34,6 +34,7 @@ $(call force,CFG_GIC,y)
 
 # Configuring secure time source
 $(call force,CFG_SECURE_TIME_SOURCE_CNTPCT,y)
+$(call force,CFG_S32_USE_CNTVCT,y)
 
 # Inject OP-TEE nodes in the non-secure U-boot DTB
 $(call force,CFG_DT,y)

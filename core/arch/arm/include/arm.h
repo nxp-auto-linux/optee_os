@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2015, Linaro Limited
  * Copyright (c) 2019-2023, Arm Limited. All rights reserved.
+ * Copyright 2024 NXP
  */
 #ifndef ARM_H
 #define ARM_H
@@ -135,7 +136,7 @@
 static inline __noprof uint64_t barrier_read_counter_timer(void)
 {
 	isb();
-#ifdef CFG_CORE_SEL2_SPMC
+#if defined(CFG_CORE_SEL2_SPMC) || defined(CFG_S32_USE_CNTVCT)
 	return read_cntvct();
 #else
 	return read_cntpct();
