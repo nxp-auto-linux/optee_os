@@ -42,6 +42,7 @@ supported-ta-targets = ta_arm64
 
 # Establish UART connectivity
 CFG_S32_UART ?= y
+CFG_S32_UART_BAUDRATE ?= 115200
 
 CFG_DRAM_END ?= 	0xffffffff
 CFG_SM_SIZE ?= 		0x00200000 # 2MB
