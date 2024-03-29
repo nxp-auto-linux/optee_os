@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Copyright 2023 NXP
+ * Copyright 2023-2024 NXP
  */
 
 #ifndef __PTA_HSE_KP_H
@@ -36,6 +36,9 @@
 /* HSE KEY TYPES */
 
 #define HSE_KEY_TYPE_AES		((uint8_t)0x12U)
+#define HSE_KEY_TYPE_HMAC		((uint8_t)0x20U)
+#define HSE_KEY_TYPE_ECC_PAIR		((uint8_t)0x87U)
+#define HSE_KEY_TYPE_ECC_PUB		((uint8_t)0x88U)
 #define HSE_KEY_TYPE_RSA_PAIR		((uint8_t)0x97U)
 #define HSE_KEY_TYPE_RSA_PUB		((uint8_t)0x98U)
 
@@ -110,5 +113,20 @@ struct hse_kp_info {
  * TEE_ERROR_OUT_OF_MEMORY - No memory left for allocations
  */
 #define PTA_CMD_AUTH_SYM_KEY_PROVISION	0x0
+
+/*
+ * PTA_CMD_KEY_PROVISION - Imports a plain key into HSE's RAM/NVM Key Catalog.
+ *
+ * [in]     memref[0]        HSE Key Provisioning Info (struct hse_kp_info)
+ * [in]     memref[1]        Key 0 (RSA public modulus n / ECC public key(X || Y))
+ * [in]     memref[2]        Key 1 (RSA public exponent)
+ * [in]     memref[3]        Key 2 (RSA private exponent / symmetric AES or HMAC key / ECC private scalar)
+ *
+ * Return codes:
+ * TEE_SUCCESS - Invoke command success
+ * TEE_ERROR_BAD_PARAMETERS - Incorrect input parameters
+ * TEE_ERROR_OUT_OF_MEMORY - No memory left for allocations
+ */
+#define PTA_CMD_KEY_PROVISION		0x1
 
 #endif /* __PTA_HSE_KP_H */

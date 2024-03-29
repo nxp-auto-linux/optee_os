@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2023 NXP
+ * Copyright 2023-2024 NXP
  */
 
 #include <crypto/crypto_hse.h>
 #include <hse_core.h>
+#include <hse_curve.h>
 #include <hse_interface.h>
 #include <hse_kp.h>
 #include <stdlib.h>
@@ -14,37 +15,80 @@
 #include <utee_defines.h>
 #include <util.h>
 
-static TEE_Result verify_key_info(hseKeyType_t key_type, uint32_t bits_size,
-				  hseKeyHandle_t key_handle)
+static inline TEE_Result hse_check_rsa_common(uint16_t n_bit_len,
+					      uint16_t e_bit_len)
 {
-	TEE_Result ret = TEE_ERROR_BAD_PARAMETERS;
-	uint32_t key_bits_sizes[] = HSE_AES_KEY_BITS_LENS;
-	hseKeyHandle_t sym_keys_handles[] = HSE_NVM_SYM_KEYS;
-	bool valid_handle = false;
+	if (n_bit_len < HSE_MIN_RSA_KEY_BITS_LEN ||
+	    n_bit_len > HSE_MAX_RSA_KEY_BITS_LEN)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (e_bit_len > HSE_BYTES_TO_BITS(HSE_MAX_RSA_PUB_EXP_SIZE))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	return TEE_SUCCESS;
+}
+
+static TEE_Result hse_check_key_len(hseKeyType_t key_type, uint16_t key_len[3])
+{
+	TEE_Result ret = TEE_SUCCESS;
+	uint16_t key_bit_len[3];
+	uint16_t aes_bits_lens[] = HSE_AES_KEY_BITS_LENS;
+	bool found = false;
+	hseKeyBits_t bitlen;
+	hseEccCurveId_t curve;
 	size_t i;
 
-	for (i = 0; i < ARRAY_SIZE(sym_keys_handles); i++)
-		if (key_handle == sym_keys_handles[i]) {
-			valid_handle = true;
-			break;
-		}
-
-	if (!valid_handle)
-		return TEE_ERROR_BAD_PARAMETERS;
+	for (i = 0; i < 3; i++)
+		key_bit_len[i] = HSE_BYTES_TO_BITS(key_len[i]);
 
 	switch (key_type) {
 	case HSE_KEY_TYPE_AES:
-		for (i = 0; i < ARRAY_SIZE(key_bits_sizes); i++)
-			if (bits_size == key_bits_sizes[i]) {
-				ret = TEE_SUCCESS;
+		for (i = 0; i < ARRAY_SIZE(aes_bits_lens); i++)
+			if (key_bit_len[2] == aes_bits_lens[i]) {
+				found = true;
 				break;
 			}
+
+		if (!found)
+			ret = TEE_ERROR_BAD_PARAMETERS;
 		break;
+
 	case HSE_KEY_TYPE_HMAC:
-		if (bits_size >= HSE_MIN_HMAC_KEY_BITS_LEN &&
-		    bits_size <= HSE_MAX_HMAC_KEY_BITS_LEN)
-			ret = TEE_SUCCESS;
+		if (key_bit_len[2] < HSE_MIN_HMAC_KEY_BITS_LEN ||
+		    key_bit_len[2] > HSE_MAX_HMAC_KEY_BITS_LEN)
+			ret = TEE_ERROR_BAD_PARAMETERS;
 		break;
+
+	case HSE_KEY_TYPE_RSA_PUB:
+		ret = hse_check_rsa_common(key_bit_len[0], key_bit_len[1]);
+		break;
+
+	case HSE_KEY_TYPE_RSA_PAIR:
+		if (key_bit_len[2] < HSE_MIN_RSA_KEY_BITS_LEN ||
+		    key_bit_len[2] > HSE_MAX_RSA_KEY_BITS_LEN) {
+			ret = TEE_ERROR_BAD_PARAMETERS;
+			break;
+		}
+
+		ret = hse_check_rsa_common(key_bit_len[0], key_bit_len[1]);
+		break;
+
+	case HSE_KEY_TYPE_ECC_PUB:
+		ret = get_hse_curve(get_tee_curve(key_bit_len[0] / 2),
+				    &curve, &bitlen);
+		break;
+
+	case HSE_KEY_TYPE_ECC_PAIR:
+		if (key_bit_len[2] < HSE_MIN_ECC_KEY_BITS_LEN ||
+		    key_bit_len[2] > HSE_MAX_ECC_KEY_BITS_LEN) {
+			ret = TEE_ERROR_BAD_PARAMETERS;
+			break;
+		}
+
+		ret = get_hse_curve(get_tee_curve(key_bit_len[2]), &curve,
+				    &bitlen);
+		break;
+
 	default:
 		ret = TEE_ERROR_BAD_PARAMETERS;
 	}
@@ -52,9 +96,54 @@ static TEE_Result verify_key_info(hseKeyType_t key_type, uint32_t bits_size,
 	return ret;
 }
 
-TEE_Result hse_provision_auth_sym_key(void *payload,
-				      uint8_t key_group,
-				      uint8_t key_slot)
+static hseKeyInfo_t hse_init_key_info(hseKeyType_t type, hseKeyFlags_t flags,
+				      uint16_t key_len[3])
+{
+	hseKeyInfo_t key_info = {0};
+
+	key_info.keyType = type;
+	key_info.keyFlags = flags;
+
+	switch (type) {
+	case HSE_KEY_TYPE_AES:
+	case HSE_KEY_TYPE_HMAC:
+		key_info.keyBitLen = HSE_BYTES_TO_BITS(key_len[2]);
+		break;
+
+	case HSE_KEY_TYPE_RSA_PUB:
+	case HSE_KEY_TYPE_RSA_PAIR:
+		key_info.keyBitLen = HSE_BYTES_TO_BITS(key_len[0]);
+		key_info.specific.pubExponentSize = key_len[1];
+
+		break;
+
+	case HSE_KEY_TYPE_ECC_PUB:
+		get_hse_curve(get_tee_curve(HSE_BYTES_TO_BITS(key_len[0] / 2)),
+			      &key_info.specific.eccCurveId,
+				  &key_info.keyBitLen);
+		if (key_info.specific.eccCurveId == HSE_EC_USER_CURVE1 ||
+		    key_info.specific.eccCurveId == HSE_EC_USER_CURVE2)
+			hse_set_curve(key_info.specific.eccCurveId);
+		break;
+
+	case HSE_KEY_TYPE_ECC_PAIR:
+		get_hse_curve(get_tee_curve(HSE_BYTES_TO_BITS(key_len[2])),
+			      &key_info.specific.eccCurveId,
+				  &key_info.keyBitLen);
+		if (key_info.specific.eccCurveId == HSE_EC_USER_CURVE1 ||
+		    key_info.specific.eccCurveId == HSE_EC_USER_CURVE2)
+			hse_set_curve(key_info.specific.eccCurveId);
+		break;
+	default:
+		break;
+	}
+
+	return key_info;
+}
+
+TEE_Result hse_provision_auth_symkey(void *payload,
+				     uint8_t key_group,
+				     uint8_t key_slot)
 {
 	HSE_SRV_DESC_INIT(srv_desc);
 	hseImportKeySrv_t *import_key_req = &srv_desc.hseSrv.importKeyReq;
@@ -63,6 +152,7 @@ TEE_Result hse_provision_auth_sym_key(void *payload,
 	struct hse_buf *keyinfo_buff, *tag, *iv, *enckey;
 	hseKeyHandle_t key_handle;
 	hseKeyInfo_t key_info;
+	uint16_t keylen[3] = {0, 0, 0};
 	struct hse_kp_payload *kp_buff = (struct hse_kp_payload *)payload;
 	uint32_t enckey_size;
 
@@ -78,8 +168,8 @@ TEE_Result hse_provision_auth_sym_key(void *payload,
 	if (key_info.keyBitLen != enckey_size)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	ret = verify_key_info(key_info.keyType, key_info.keyBitLen,
-			      key_handle);
+	keylen[2] = kp_buff->enckey_size;
+	ret = hse_check_key_len(key_info.keyType, keylen);
 	if (ret != TEE_SUCCESS)
 		return ret;
 
@@ -133,6 +223,38 @@ out:
 	hse_buf_free(tag);
 	hse_buf_free(iv);
 	hse_buf_free(enckey);
+
+	return ret;
+}
+
+TEE_Result hse_provision_key(uint32_t handle, uint8_t type, uint16_t flags,
+			     uint8_t *key[3], uint16_t key_len[3])
+{
+	TEE_Result ret;
+	size_t i;
+	hseKeyInfo_t key_info;
+	struct hse_buf *key_buff[3];
+
+	if (hse_keyslot_is_used(handle))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	key_info = hse_init_key_info(type, flags, key_len);
+
+	ret = hse_check_key_len(type, key_len);
+	if (ret != TEE_SUCCESS)
+		return ret;
+
+	for (i = 0; i < 3; i++)
+		key_buff[i] = hse_buf_init(key[i], key_len[i]);
+
+	ret = hse_import_key(handle, &key_info, key_buff[0], key_buff[1],
+			     key_buff[2]);
+
+	for (i = 0; i < 3; i++)
+		hse_buf_free(key_buff[i]);
+
+	if (ret != TEE_SUCCESS)
+		EMSG("Plain key provision failed with err 0x%x", ret);
 
 	return ret;
 }
