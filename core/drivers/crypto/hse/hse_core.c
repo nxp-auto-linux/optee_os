@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2022-2023 NXP
+ * Copyright 2022-2024 NXP
  */
 
 #include <arm.h>
@@ -650,6 +650,125 @@ free_keygroups:
 	return err;
 }
 
+#if defined(CFG_HSE_EMBED_KEYHANDLES)
+
+static const uint8_t hse_magic[] = {
+	0xCA, 0xBF, 0x00, 0x1C, 0xCA, 0xBF, 0x54, 0x1C,
+	0x39, 0x78, 0x04, 0xA3, 0x5A, 0x11, 0x24, 0x9F,
+	0x64, 0xEE, 0x89, 0x23, 0x90, 0x8C, 0xF5, 0x64,
+	0x9A, 0x8C, 0x7E, 0x35
+};
+
+#define HSE_MAGIC_SIZE		ARRAY_SIZE(hse_magic)
+
+struct hse_embed_keyhandle {
+	uint8_t magic[HSE_MAGIC_SIZE];
+	uint32_t handle;
+} __packed;
+
+static inline bool has_hse_magic(uint8_t *data)
+{
+	return (memcmp(data, hse_magic, HSE_MAGIC_SIZE) == 0);
+}
+
+/**
+ * hse_get_embedded_handle - checks if there's an embedded handle in the
+ *                           buffer; the handle can only be part of a group
+ *                           from the NVM Catalog that's not used dynamically
+ *                           by the driver (see hse's crypto.mk); the flags
+ *                           and key type provided by the caller must match with
+ *                           the slot's key info.
+ * @type: HSE key type
+ * @flags: HSE key flags
+ * @buf: buffer holding the embedded key, i.e. a struct hse_embed_keyhandle
+ * @size: size of the buffer
+ *
+ * Returns the key handle on success, or HSE_INVALID_KEY_HANDLE otherwise
+ */
+hseKeyHandle_t hse_get_embedded_handle(hseKeyType_t type, hseKeyFlags_t flags,
+				       uint8_t *buf, size_t size)
+
+{
+	HSE_SRV_DESC_INIT(srv_desc);
+	TEE_Result ret;
+	hseGetKeyInfoSrv_t *key_info_req;
+	hseKeyHandle_t handle;
+	hseKeyCatalogId_t catalog_id;
+	hseKeyGroupIdx_t group_id;
+	struct hse_keygroup *keygroup;
+	struct hse_buf *key_info_buf = NULL;
+	hseKeyInfo_t key_info;
+	struct hse_embed_keyhandle embed_keyhandle = {0};
+
+	if (!buf || size < sizeof(struct hse_embed_keyhandle))
+		return HSE_INVALID_KEY_HANDLE;
+
+	if (!has_hse_magic(buf))
+		return HSE_INVALID_KEY_HANDLE;
+
+	memcpy(&embed_keyhandle, buf, sizeof(embed_keyhandle));
+	handle = embed_keyhandle.handle;
+	DMSG("Found HSE embedded handle: 0x%x", handle);
+
+	catalog_id = GET_CATALOG_ID(handle);
+	group_id = GET_GROUP_IDX(handle);
+
+	/* Only NVM Catalog is used for static key handles */
+	if (catalog_id != HSE_KEY_CATALOG_ID_NVM)
+		return HSE_INVALID_KEY_HANDLE;
+
+	/* Do not use a keygroup that's dynamically used by the driver */
+	keygroup = hse_get_keygroup_by_id(catalog_id, group_id);
+	if (keygroup)
+		return HSE_INVALID_KEY_HANDLE;
+
+	key_info_buf = hse_buf_alloc(sizeof(hseKeyInfo_t));
+	if (!key_info_buf)
+		return HSE_INVALID_KEY_HANDLE;
+
+	srv_desc.srvId = HSE_SRV_ID_GET_KEY_INFO;
+	key_info_req = &srv_desc.hseSrv.getKeyInfoReq;
+
+	key_info_req->keyHandle = handle;
+	key_info_req->pKeyInfo = hse_buf_get_paddr(key_info_buf);
+
+	ret = hse_srv_req_sync(HSE_CHANNEL_ANY, &srv_desc);
+	if (ret != TEE_SUCCESS) {
+		handle = HSE_INVALID_KEY_HANDLE;
+		goto out;
+	}
+
+	ret = hse_buf_get_data(key_info_buf, &key_info,
+			       sizeof(hseKeyInfo_t), 0);
+	if (ret != TEE_SUCCESS) {
+		handle = HSE_INVALID_KEY_HANDLE;
+		goto out;
+	}
+
+	if (key_info.keyType != type) {
+		handle = HSE_INVALID_KEY_HANDLE;
+		goto out;
+	}
+
+	if ((key_info.keyFlags & flags) != flags)
+		handle = HSE_INVALID_KEY_HANDLE;
+
+out:
+	hse_buf_free(key_info_buf);
+	return handle;
+}
+
+#else
+
+hseKeyHandle_t hse_get_embedded_handle(hseKeyType_t type __unused,
+				       hseKeyFlags_t flags __unused,
+				       uint8_t *buf __unused,
+				       size_t size __unused)
+{
+	return HSE_INVALID_KEY_HANDLE;
+}
+#endif /* CFG_HSE_EMBED_KEYHANDLES */
+
 /**
  * hse_check_keylen - checks the lengths of hse_buf buffers so that they would
  *                    fit in an uint16_t (the size of keylen for an import key
@@ -802,6 +921,9 @@ void hse_erase_key(hseKeyHandle_t handle)
 
 	if (handle == HSE_INVALID_KEY_HANDLE ||
 	    catalog_id != HSE_KEY_CATALOG_ID_NVM)
+		return;
+
+	if (!hse_get_keygroup_by_id(catalog_id, GET_GROUP_IDX(handle)))
 		return;
 
 	srv_desc.srvId = HSE_SRV_ID_ERASE_KEY;

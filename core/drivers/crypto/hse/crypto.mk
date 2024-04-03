@@ -116,6 +116,10 @@ CFG_NXP_HSE_HUK_DRV ?= y
 # Enable the Key Provisioning Pseudo-Trusted Application
 CFG_HSE_KP_PTA ?= y
 
+# The HSE Driver can operate with key handles embedded in the
+# key buffers besides using just plain key material.
+CFG_HSE_EMBED_KEYHANDLES ?= y
+
 $(call force,HSE_NVM_CATALOG,1)
 $(call force,HSE_RAM_CATALOG,2)
 
