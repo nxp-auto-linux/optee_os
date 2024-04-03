@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2023 NXP
+ * Copyright 2023-2024 NXP
  */
 
 #include <crypto/crypto_impl.h>
@@ -9,6 +9,7 @@
 #include <hse_core.h>
 #include <hse_interface.h>
 #include <hse_services.h>
+#include <malloc.h>
 #include <string.h>
 #include <tee/cache.h>
 
@@ -102,6 +103,32 @@ free_publickey:
 	return TEE_ERROR_OUT_OF_MEMORY;
 }
 
+static hseKeyHandle_t hse_get_rsa_embedded_handle(hseKeyType_t type,
+						  hseKeyFlags_t flag,
+						  struct bignum *n)
+{
+	uint8_t *buf = NULL;
+	size_t size;
+	hseKeyHandle_t handle = HSE_INVALID_KEY_HANDLE;
+
+	size = crypto_bignum_num_bytes(n);
+	if (!size)
+		goto out;
+
+	buf = calloc(size, sizeof(*buf));
+	if (!buf)
+		goto out;
+	crypto_bignum_bn2bin(n, buf);
+
+	handle = hse_get_embedded_handle(type, flag, buf, size);
+
+out:
+	if (buf)
+		free(buf);
+
+	return handle;
+}
+
 static TEE_Result hse_import_rsakey(struct hse_buf *e, struct hse_buf *n,
 				    struct hse_buf *d,
 				    hseKeyHandle_t *key_handle,
@@ -139,6 +166,15 @@ static TEE_Result hse_import_keypair(struct rsa_keypair *key,
 	if (flag != HSE_KF_USAGE_SIGN &&
 	    flag != HSE_KF_USAGE_DECRYPT)
 		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (!key_handle)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	/* First, check if there's an embedded key handle */
+	*key_handle = hse_get_rsa_embedded_handle(HSE_KEY_TYPE_RSA_PAIR, flag,
+						  key->n);
+	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
 
 	e_len = crypto_bignum_num_bytes(key->e);
 	n_len = crypto_bignum_num_bytes(key->n);
@@ -197,6 +233,15 @@ static TEE_Result hse_import_pubkey(struct rsa_public_key *key,
 	if (flag != HSE_KF_USAGE_VERIFY &&
 	    flag != HSE_KF_USAGE_ENCRYPT)
 		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (!key_handle)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	/* First, check if there's an embedded key handle */
+	*key_handle = hse_get_rsa_embedded_handle(HSE_KEY_TYPE_RSA_PUB, flag,
+						  key->n);
+	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
 
 	e_len = crypto_bignum_num_bytes(key->e);
 	n_len = crypto_bignum_num_bytes(key->n);

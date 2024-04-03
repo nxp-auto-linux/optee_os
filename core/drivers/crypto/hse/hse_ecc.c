@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2023 NXP
+ * Copyright 2023-2024 NXP
  * Copyright (c) 2018-2020 Jan Jancar, Vladimir Sedlacek
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -280,6 +280,32 @@ get_hse_hash_algo(uint32_t ecc_algo)
 	}
 }
 
+static hseKeyHandle_t hse_get_ecc_embedded_handle(hseKeyType_t type,
+						  hseKeyFlags_t flags,
+						  struct bignum *x)
+{
+	uint8_t *buf = NULL;
+	size_t size;
+	hseKeyHandle_t handle = HSE_INVALID_KEY_HANDLE;
+
+	size = crypto_bignum_num_bytes(x);
+	if (!size)
+		goto out;
+
+	buf = calloc(size, sizeof(*buf));
+	if (!buf)
+		goto out;
+	crypto_bignum_bn2bin(x, buf);
+
+	handle = hse_get_embedded_handle(type, flags, buf, size);
+
+out:
+	if (buf)
+		free(buf);
+
+	return handle;
+}
+
 static TEE_Result hse_import_ecckey(struct hse_buf *pub_key,
 				    struct hse_buf *y, struct hse_buf *d,
 				    hseKeyHandle_t *key_handle,
@@ -315,6 +341,16 @@ static TEE_Result hse_import_keypair(struct ecc_keypair *key,
 
 	if (flags != HSE_KF_USAGE_SIGN)
 		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (!key_handle)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	/* First, check if there's an embedded key handle */
+	*key_handle = hse_get_ecc_embedded_handle(HSE_KEY_TYPE_ECC_PAIR,
+						  flags,
+						  key->x);
+	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
 
 	x_len = crypto_bignum_num_bytes(key->x);
 	y_len = crypto_bignum_num_bytes(key->y);
@@ -378,6 +414,17 @@ static TEE_Result hse_import_pubkey(struct ecc_public_key *key,
 
 	if (flags != HSE_KF_USAGE_VERIFY && flags != HSE_KF_USAGE_EXCHANGE)
 		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (!key_handle)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	/* First, check if there's an embedded key handle */
+	*key_handle = hse_get_ecc_embedded_handle(HSE_KEY_TYPE_ECC_PUB,
+						  flags,
+						  key->x);
+	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
+
 	x_len = crypto_bignum_num_bytes(key->x);
 	y_len = crypto_bignum_num_bytes(key->y);
 	if (x_len > key_size || y_len > key_size)
@@ -552,6 +599,13 @@ static TEE_Result hse_import_privkey(struct ecc_keypair *key,
 	size_t max_keylen = HSE_BITS_TO_BYTES(HSE_MAX_ECC_KEY_BITS_LEN);
 	hseEccCurveId_t curve;
 	hseKeyBits_t bitlen;
+
+	/* First, check if there's an embedded key handle */
+	*key_handle = hse_get_ecc_embedded_handle(HSE_KEY_TYPE_ECC_PAIR,
+						  flags,
+						  key->x);
+	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
 
 	d_len = crypto_bignum_num_bytes(key->d);
 	if (d_len > key_size)

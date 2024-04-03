@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2023 NXP
+ * Copyright 2023-2024 NXP
  */
 
 #include <assert.h>
@@ -238,11 +238,19 @@ static TEE_Result hse_import_mackey(struct crypto_mac_ctx *ctx,
 	struct hse_buf *key_buf;
 	hseMacAlgo_t mac_algo = hse_ctx->mac_tpl->mac_scheme.macAlgo;
 	hseKeyHandle_t *key_handle = &hse_ctx->key_handle;
+	hseKeyType_t key_type = (mac_algo == HSE_MAC_ALGO_HMAC) ?
+				HSE_KEY_TYPE_HMAC : HSE_KEY_TYPE_AES;
 	hseKeyInfo_t key_info = {0};
 	size_t key_buf_len;
 
 	if (!key || !len)
 		return TEE_ERROR_BAD_PARAMETERS;
+
+	/* First, check if there's an embedded key handle */
+	*key_handle = hse_get_embedded_handle(key_type, HSE_KF_USAGE_SIGN,
+					      (uint8_t *)key, len);
+	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
 
 	/* In case of HMAC algos, pad the provided key with zeros, up to
 	 * HSE_BITS_TO_BYTES(HSE_MIN_HMAC_KEY_BITS_LEN) if its length is smaller
@@ -269,8 +277,7 @@ static TEE_Result hse_import_mackey(struct crypto_mac_ctx *ctx,
 
 	key_info.keyFlags = HSE_KF_USAGE_SIGN;
 	key_info.keyBitLen = HSE_BYTES_TO_BITS(key_buf_len);
-	key_info.keyType = (mac_algo == HSE_MAC_ALGO_HMAC) ? HSE_KEY_TYPE_HMAC :
-							     HSE_KEY_TYPE_AES;
+	key_info.keyType = key_type;
 
 	ret = hse_acquire_and_import_key(key_handle, &key_info, NULL, NULL,
 					 key_buf);

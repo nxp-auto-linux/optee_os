@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2022-2023 NXP
+ * Copyright 2022-2024 NXP
  */
 
 #include <drvcrypt.h>
@@ -130,6 +130,7 @@ static TEE_Result hse_import_symkey(struct drvcrypt_buf key,
 	hseKeyInfo_t key_info = {0};
 	struct hse_buf *key_buf = NULL;
 	size_t key_bitlen = HSE_BYTES_TO_BITS(key.length);
+	hseKeyFlags_t flag;
 
 	if (!key.data || !key.length)
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -138,12 +139,20 @@ static TEE_Result hse_import_symkey(struct drvcrypt_buf key,
 	if (key_bitlen > UINT16_MAX)
 		return TEE_ERROR_BAD_PARAMETERS;
 
+	flag = (direction == HSE_CIPHER_DIR_ENCRYPT) ?
+		HSE_KF_USAGE_ENCRYPT : HSE_KF_USAGE_DECRYPT;
+
+	/* First, check if there's an embedded key handle */
+	*handle = hse_get_embedded_handle(key_type, flag, key.data,
+					  key.length);
+	if (*handle != HSE_INVALID_KEY_HANDLE)
+		return TEE_SUCCESS;
+
 	key_buf = hse_buf_init(key.data, key.length);
 	if (!key_buf)
 		return TEE_ERROR_OUT_OF_MEMORY;
 
-	key_info.keyFlags = (direction == HSE_CIPHER_DIR_ENCRYPT) ?
-			    HSE_KF_USAGE_ENCRYPT : HSE_KF_USAGE_DECRYPT;
+	key_info.keyFlags = flag;
 	key_info.keyBitLen = key_bitlen;
 	key_info.keyType = key_type;
 
