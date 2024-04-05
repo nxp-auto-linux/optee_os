@@ -20,3 +20,7 @@ srcs-$(CFG_NXP_HSE_RSA_DRV) += hse_rsa.c
 srcs-$(CFG_NXP_HSE_RNG_DRV) += hse_rng.c
 srcs-$(CFG_NXP_HSE_HUK_DRV) += hse_huk.c
 srcs-$(CFG_HSE_KP_PTA) += hse_kp.c
+
+ifneq (, $(filter y, $(CFG_NXP_HSE_ECC_DRV) $(CFG_HSE_KP_PTA)))
+srcs-y += hse_curve.c
+endif

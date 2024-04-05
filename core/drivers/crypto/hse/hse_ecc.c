@@ -1,68 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
  * Copyright 2023-2024 NXP
- * Copyright (c) 2018-2020 Jan Jancar, Vladimir Sedlacek
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
  */
 
 #include <crypto/crypto_impl.h>
 #include <drvcrypt.h>
 #include <drvcrypt_acipher.h>
 #include <hse_core.h>
+#include <hse_curve.h>
 #include <hse_interface.h>
 #include <hse_services.h>
 #include <malloc.h>
 #include <string.h>
 #include <tee/cache.h>
-
-/* Parameters for 192 bit and 224 bit Weierstrass curves
- * Source: https://github.com/J08nY/std-curves
- */
-const uint8_t a_192[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFC};
-const uint8_t b_192[] = {0x64, 0x21, 0x05, 0x19, 0xE5, 0x9C, 0x80,
-0xE7, 0x0F, 0xA7, 0xE9, 0xAB, 0x72, 0x24, 0x30, 0x49, 0xFE, 0xB8,
-0xDE, 0xEC, 0xC1, 0x46, 0xB9, 0xB1};
-const uint8_t G_192[] = {0x18, 0x8D, 0xA8, 0x0E, 0xB0, 0x30, 0x90,
-0xF6, 0x7C, 0xBF, 0x20, 0xEB, 0x43, 0xA1, 0x88, 0x00, 0xF4, 0xFF,
-0x0A, 0xFD, 0x82, 0xFF, 0x10, 0x12, 0x07, 0x19, 0x2B, 0x95, 0xFF,
-0xC8, 0xDA, 0x78, 0x63, 0x10, 0x11, 0xED, 0x6B, 0x24, 0xCD, 0xD5,
-0x73, 0xF9, 0x77, 0xA1, 0x1E, 0x79, 0x48, 0x11};
-const uint8_t p_192[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-const uint8_t n_192[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x99, 0xDE, 0xF8, 0x36, 0x14, 0x6B,
-0xC9, 0xB1, 0xB4, 0xD2, 0x28, 0x31};
-
-const uint8_t a_224[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE};
-const uint8_t b_224[] = {0xB4, 0x05, 0x0A, 0x85, 0x0C, 0x04, 0xB3,
-0xAB, 0xF5, 0x41, 0x32, 0x56, 0x50, 0x44, 0xB0, 0xB7, 0xD7, 0xBF,
-0xD8, 0xBA, 0x27, 0x0B, 0x39, 0x43, 0x23, 0x55, 0xFF, 0xB4};
-const uint8_t G_224[] = {0xB7, 0x0E, 0x0C, 0xBD, 0x6B, 0xB4, 0xBF,
-0x7F, 0x32, 0x13, 0x90, 0xB9, 0x4A, 0x03, 0xC1, 0xD3, 0x56, 0xC2,
-0x11, 0x22, 0x34, 0x32, 0x80, 0xD6, 0x11, 0x5C, 0x1D, 0x21, 0xBD,
-0x37, 0x63, 0x88, 0xB5, 0xF7, 0x23, 0xFB, 0x4C, 0x22, 0xDF, 0xE6,
-0xCD, 0x43, 0x75, 0xA0, 0x5A, 0x07, 0x47, 0x64, 0x44, 0xD5, 0x81,
-0x99, 0x85, 0x00, 0x7E, 0x34};
-const uint8_t p_224[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
-0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
-const uint8_t n_224[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x16, 0xA2, 0xE0, 0xB8,
-0xF0, 0x3E, 0x13, 0xDD, 0x29, 0x45, 0x5C, 0x5C, 0x2A, 0x3D};
 
 #define DUMMY_AES_KEK_SIZE	32
 #define HSE_IV_LENGTH	16
@@ -152,115 +102,6 @@ static TEE_Result hse_gen_keypair(struct ecc_keypair *key, size_t size_bits)
 	return pair_ops->generate(key, size_bits);
 }
 
-static TEE_Result get_hse_curve(uint32_t tee_curve, hseEccCurveId_t *hse_curve,
-				hseKeyBits_t *bitlen)
-{
-	switch (tee_curve) {
-	case TEE_ECC_CURVE_NIST_P192:
-		*hse_curve = HSE_EC_USER_CURVE1;
-		*bitlen = HSE_KEY192_BITS;
-		break;
-	case TEE_ECC_CURVE_NIST_P224:
-		*hse_curve = HSE_EC_USER_CURVE2;
-		*bitlen = HSE_KEY224_BITS;
-		break;
-	case TEE_ECC_CURVE_NIST_P256:
-		*hse_curve = HSE_EC_SEC_SECP256R1;
-		*bitlen = HSE_KEY256_BITS;
-		break;
-#if CFG_HSE_PREMIUM_FW
-	case TEE_ECC_CURVE_NIST_P384:
-		*hse_curve = HSE_EC_SEC_SECP384R1;
-		*bitlen = HSE_KEY384_BITS;
-		break;
-	case TEE_ECC_CURVE_NIST_P521:
-		*hse_curve = HSE_EC_SEC_SECP521R1;
-		*bitlen = HSE_KEY521_BITS;
-		break;
-#endif
-	default:
-		return TEE_ERROR_NOT_SUPPORTED;
-	}
-
-	return TEE_SUCCESS;
-}
-
-static TEE_Result hse_set_curve(hseEccCurveId_t curve)
-{
-	struct hse_buf *p = NULL, *a = NULL, *b = NULL, *g = NULL, *n = NULL;
-	TEE_Result res = TEE_ERROR_OUT_OF_MEMORY;
-	hseKeyBits_t bitlen;
-
-	HSE_SRV_DESC_INIT(srv_desc);
-
-	switch (curve) {
-	case HSE_EC_USER_CURVE1:
-		bitlen = HSE_KEY192_BITS;
-		p = hse_buf_init(p_192, sizeof(p_192));
-		if (!p)
-			goto out;
-		a = hse_buf_init(a_192, sizeof(a_192));
-		if (!a)
-			goto out;
-		b = hse_buf_init(b_192, sizeof(b_192));
-		if (!b)
-			goto out;
-		g = hse_buf_init(G_192, sizeof(G_192));
-		if (!g)
-			goto out;
-		n = hse_buf_init(n_192, sizeof(n_192));
-		if (!n)
-			goto out;
-		break;
-	case HSE_EC_USER_CURVE2:
-		bitlen = HSE_KEY224_BITS;
-		p = hse_buf_init(p_224, sizeof(p_224));
-		if (!p)
-			goto out;
-		a = hse_buf_init(a_224, sizeof(a_224));
-		if (!a)
-			goto out;
-		b = hse_buf_init(b_224, sizeof(b_224));
-		if (!b)
-			goto out;
-		g = hse_buf_init(G_224, sizeof(G_224));
-		if (!g)
-			goto out;
-		n = hse_buf_init(n_224, sizeof(n_224));
-		if (!n)
-			goto out;
-		break;
-	case HSE_EC_SEC_SECP256R1:
-	case HSE_EC_SEC_SECP384R1:
-	case HSE_EC_SEC_SECP521R1:
-		return TEE_SUCCESS;
-	default:
-		return TEE_ERROR_BAD_PARAMETERS;
-	}
-
-	srv_desc.srvId = HSE_SRV_ID_LOAD_ECC_CURVE;
-	srv_desc.hseSrv.loadEccCurveReq.eccCurveId = curve;
-	srv_desc.hseSrv.loadEccCurveReq.nBitLen = bitlen;
-	srv_desc.hseSrv.loadEccCurveReq.pA = hse_buf_get_paddr(a);
-	srv_desc.hseSrv.loadEccCurveReq.pB = hse_buf_get_paddr(b);
-	srv_desc.hseSrv.loadEccCurveReq.pBitLen = bitlen;
-	srv_desc.hseSrv.loadEccCurveReq.pG = hse_buf_get_paddr(g);
-	srv_desc.hseSrv.loadEccCurveReq.pN = hse_buf_get_paddr(n);
-	srv_desc.hseSrv.loadEccCurveReq.pP = hse_buf_get_paddr(p);
-	res = hse_srv_req_sync(HSE_CHANNEL_ANY, &srv_desc);
-	if (res)
-		EMSG("Curve allocation failed with error 0x%x", res);
-
-out:
-	hse_buf_free(p);
-	hse_buf_free(a);
-	hse_buf_free(b);
-	hse_buf_free(g);
-	hse_buf_free(n);
-
-	return res;
-}
-
 static TEE_Result
 get_hse_hash_algo(uint32_t ecc_algo)
 {
@@ -274,7 +115,7 @@ get_hse_hash_algo(uint32_t ecc_algo)
 	case TEE_ALG_ECDSA_SHA384:
 		return HSE_HASH_ALGO_SHA2_384;
 	case TEE_ALG_ECDSA_SHA512:
-
+		return HSE_HASH_ALGO_SHA2_512;
 	default:
 		return HSE_HASH_ALGO_NULL;
 	}
