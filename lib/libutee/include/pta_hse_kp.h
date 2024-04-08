@@ -129,4 +129,15 @@ struct hse_kp_info {
  */
 #define PTA_CMD_KEY_PROVISION		0x1
 
+/*
+ * PTA_CMD_KEY_ERASE - Erases a key from the HSE Key Catalog.
+ *
+ * [in]	  value[0].a		HSE Key Handle
+ *
+ * Return codes:
+ * TEE_SUCCESS- Invke command success
+ * TEE_ERROR_BAD_PARAMETERS - Invalid key handle
+ */
+#define PTA_CMD_KEY_ERASE		0x2
+
 #endif /* __PTA_HSE_KP_H */

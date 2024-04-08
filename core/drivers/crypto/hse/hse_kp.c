@@ -258,3 +258,27 @@ TEE_Result hse_provision_key(uint32_t handle, uint8_t type, uint16_t flags,
 
 	return ret;
 }
+
+TEE_Result hse_erase_provisioned_key(uint32_t handle)
+{
+	TEE_Result ret;
+	hseEraseKeySrv_t *erase_key_srv;
+
+	HSE_SRV_DESC_INIT(srv_desc);
+
+	if (hse_keyslot_is_used(handle))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	erase_key_srv = &srv_desc.hseSrv.eraseKeyReq;
+
+	srv_desc.srvId = HSE_SRV_ID_ERASE_KEY;
+	erase_key_srv->keyHandle = handle;
+	erase_key_srv->eraseKeyOptions = HSE_ERASE_NOT_USED;
+
+	ret = hse_srv_req_sync(HSE_CHANNEL_ANY, &srv_desc);
+
+	if (ret != TEE_SUCCESS)
+		EMSG("Release key operation failed with err 0x%x", ret);
+
+	return ret;
+}

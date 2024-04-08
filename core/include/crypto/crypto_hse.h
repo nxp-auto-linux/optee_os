@@ -35,3 +35,9 @@ TEE_Result hse_provision_auth_symkey(void *payload,
  */
 TEE_Result hse_provision_key(uint32_t handle, uint8_t type, uint16_t flags,
 			     uint8_t *key[3], uint16_t key_len[3]);
+
+/**
+ * hse_erase_provisioned_key - Erases a key from the HSE NVM Catalog.
+ * @handle: unique id of a key slot
+ */
+TEE_Result hse_erase_provisioned_key(uint32_t handle);

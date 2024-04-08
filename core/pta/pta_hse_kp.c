@@ -71,6 +71,20 @@ static TEE_Result hse_key_provision(uint32_t ptypes,
 				 kp_info->key_flags, key, key_len);
 }
 
+static TEE_Result hse_key_erase(uint32_t ptypes,
+				TEE_Param params[TEE_NUM_PARAMS])
+{
+	uint32_t key_handle;
+
+	if (ptypes != TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+				      TEE_PARAM_TYPE_NONE,
+				      TEE_PARAM_TYPE_NONE,
+				      TEE_PARAM_TYPE_NONE)) {
+		DMSG("Bad parameters types: 0x%" PRIx32, ptypes);
+	}
+	key_handle = params[0].value.a;
+	return hse_erase_provisioned_key(key_handle);
+}
 static TEE_Result invoke_command(void *session_ctx __maybe_unused,
 				 uint32_t cmd, uint32_t ptypes,
 				 TEE_Param params[TEE_NUM_PARAMS])
@@ -83,6 +97,9 @@ static TEE_Result invoke_command(void *session_ctx __maybe_unused,
 		break;
 	case PTA_CMD_KEY_PROVISION:
 		res = hse_key_provision(ptypes, params);
+		break;
+	case PTA_CMD_KEY_ERASE:
+		res = hse_key_erase(ptypes, params);
 		break;
 
 	default:
