@@ -312,7 +312,7 @@ static TEE_Result hse_cipher_update(struct drvcrypt_cipher_update *dupdate)
 	size_t src_len, dst_len = dupdate->dst.length,
 	       blocksize = alg->blocksize, blks_num, blks_len;
 	size_t prev_size = ctx->prev_size, rem_size;
-	uint8_t *src_data, *dst_data = dupdate->dst.data, *last_block,
+	uint8_t *src_data = NULL, *dst_data = dupdate->dst.data, *last_block,
 		*prev_data = ctx->prev_data;
 	HSE_SRV_DESC_INIT(srv_desc);
 
