@@ -536,14 +536,14 @@ static TEE_Result hse_derivecopy_and_export(hseKeyHandle_t key_handle,
 		goto out;
 	}
 
+	/* pKeyLen[2] is an INPUT/OUTPUT field to hseExportKeySrv_t;
+	 * this here is the INPUT part
+	 */
 	exported_key_size = hse_buf_init(&exported_buf_len, sizeof(uint32_t));
 	if (!exported_key_size) {
 		EMSG("Error allocating exported key size");
 		goto out;
 	}
-	/* pKeyLen[2] is an INPUT/OUTPUT field to hseExportKeySrv_t;
-	 * this here is the INPUT part
-	 */
 	iv = hse_buf_alloc(HSE_IV_LENGTH);
 	if (!iv) {
 		EMSG("Error allocating IV");
@@ -672,7 +672,6 @@ static TEE_Result hse_ecc_shared_secret(struct drvcrypt_secret_data *sdata)
 		EMSG("HSE DH shared secret req failed with err 0x%x", res);
 		goto out;
 	}
-	dummy_kek = dest_key;
 	dummy_kek = GET_KEY_HANDLE(HSE_KEY_CATALOG_ID_NVM,
 				   CFG_HSE_ECC_DUMMY_KEK_GROUP_ID,
 				   CFG_HSE_ECC_DUMMY_KEK_SLOT_ID);
