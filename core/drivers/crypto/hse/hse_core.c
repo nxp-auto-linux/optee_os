@@ -767,6 +767,7 @@ hseKeyHandle_t hse_get_embedded_handle(hseKeyType_t type __unused,
 {
 	return HSE_INVALID_KEY_HANDLE;
 }
+
 #endif /* CFG_HSE_EMBED_KEYHANDLES */
 
 /**
@@ -945,6 +946,68 @@ void hse_release_and_erase_key(hseKeyHandle_t handle)
 {
 	hse_erase_key(handle);
 	hse_keyslot_release(handle);
+}
+
+/**
+ * hse_derivecopy - Given a key described by its ('from') handle, perform an
+ *                  HSE DeriveCopy operation to transform it into a key of the
+ *                  indicated type and stored in the indicated ('to') handle.
+ *
+ *                  The derived key's flags are set automatically based on the
+ *                  key type.
+ *
+ * @from_handle: source key handle to derive-copy
+ * @to_handle: pre-allocated key handle to store the derived key
+ * @to_type: type of the derived key
+ *
+ * Return: TEE_SUCCESS or an error propagated from hse_srv_req_sync().
+ */
+TEE_Result hse_derivecopy(hseKeyHandle_t from_handle, hseKeyHandle_t to_handle,
+			  hseKeyType_t to_type, size_t key_len)
+{
+	hseKeyFlags_t flags = 0;
+	TEE_Result ret = TEE_SUCCESS;
+	hseKeyDeriveCopyKeySrv_t *copy_req = NULL;
+
+	HSE_SRV_DESC_INIT(srv_desc);
+
+	switch (to_type) {
+	case HSE_KEY_TYPE_AES:
+		flags |= (HSE_KF_USAGE_ENCRYPT | HSE_KF_USAGE_DECRYPT);
+		break;
+	case HSE_KEY_TYPE_HMAC:
+		flags |= (HSE_KF_USAGE_SIGN | HSE_KF_USAGE_VERIFY);
+		break;
+	default:
+		EMSG("Unsupported derive-copy key type");
+		return TEE_ERROR_BAD_PARAMETERS;
+	}
+#ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
+	/* The unit-test configuration relies on the derive-copied key to be
+	 * eventually exported to host memory.
+	 */
+	flags |= HSE_KF_ACCESS_EXPORTABLE;
+#endif
+
+	srv_desc.srvId = HSE_SRV_ID_KEY_DERIVE_COPY;
+	copy_req = &srv_desc.hseSrv.keyDeriveCopyKeyReq;
+	memset(&copy_req->keyInfo, 0, sizeof(copy_req->keyInfo));
+	copy_req->keyHandle = from_handle;
+	copy_req->startOffset = 0;
+	copy_req->targetKeyHandle = to_handle;
+	copy_req->keyInfo.keyFlags = flags;
+	copy_req->keyInfo.keyType = to_type;
+	copy_req->keyInfo.keyBitLen = (uint16_t)HSE_BYTES_TO_BITS(key_len);
+
+	ret = hse_srv_req_sync(HSE_CHANNEL_ANY, &srv_desc);
+	if (ret != TEE_SUCCESS) {
+		EMSG("DeriveCopy error");
+		goto out;
+	}
+	DMSG("DeriveCopy success");
+
+out:
+	return ret;
 }
 
 /**

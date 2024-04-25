@@ -129,12 +129,18 @@ ifneq ($(CFG_HSE_EMBED_KEYHANDLES), y)
 # a dummy key with known value. Never needed, not even for tests, if embedded
 # key handles are available. You must explicitly set this to 'y' even if
 # embedded key handles are _not_ available.
-CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG = y
+CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG = n
 ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
-# First key slot from the second group (AES-256) from NVM catalog
+# First key slot from the second group (AES-256) from NVM catalog.
+# Make sure they don't overlap with the driver's managed key groups (see
+# hse-keygroup-define below).
 CFG_HSE_PBKDF2_DUMMY_KEK_SLOT_ID=4
 CFG_HSE_PBKDF2_DUMMY_KEK_GROUP_ID=8
 $(call force,CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG,y)
+else
+# We don't support this combination of flags. Just fall back to the default
+# (software) implementation of PBKDF2.
+CFG_NXP_HSE_PBKDF2_DRV = n
 endif
 endif
 
@@ -174,9 +180,10 @@ $(eval $(call hse-keygroup-define, AES, $(HSE_RAM_CATALOG), 2, 7))
 $(eval $(call hse-keygroup-define, SHARED_SECRET, $(HSE_RAM_CATALOG), 3, 1))
 $(eval $(call hse-keygroup-define, HMAC, $(HSE_RAM_CATALOG), 4, 3))
 # UNIT TEST / DEBUG ONLY
-ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
-$(eval $(call hse-keygroup-define, AES_NVM, $(HSE_NVM_CATALOG), 8, 10))
-endif
+# FIXME is this necessary anymore, since we are not maintaining the dummy key via the driver?
+#ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
+#$(eval $(call hse-keygroup-define, AES_NVM, $(HSE_NVM_CATALOG), 8, 10))
+#endif
 $(eval $(call hse-keygroup-define, ECCPAIR, $(HSE_NVM_CATALOG), 10, 1))
 $(eval $(call hse-keygroup-define, ECCPUB, $(HSE_NVM_CATALOG), 11, 1))
 $(eval $(call hse-keygroup-define, RSAPAIR, $(HSE_NVM_CATALOG), 12, 2))

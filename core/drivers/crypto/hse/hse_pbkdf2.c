@@ -11,8 +11,36 @@
 #include <hse_interface.h>
 #include <crypto/crypto_hse.h>
 
-#ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
 
+#if defined(CFG_HSE_EMBED_KEYHANDLES)
+struct pbkdf2_in_metadata {
+	hseKeyHandle_t key_handle;
+	hseKeyType_t key_type;
+};
+
+struct pbkdf2_password_buf {
+	struct pbkdf2_in_metadata metadata;
+	/* allocated of size:
+	 *   password_len - sizeof(struct pbkd2_in_metadata)
+	 */
+	uint8_t password[];
+} __packed;
+
+/* Despite it wrapping only the key handle (which is expectedly shorter than
+ * a derived password), the entire buffer must be allocated (at least)
+ * derived_key_len bytes, since that is the size OP-TEE will copy back
+ * to the TA.
+ */
+struct pbkdf2_derived_key_buf {
+	hseKeyHandle_t key_handle;
+	/* allocated of size:
+	 *   derived_key_len - sizeof(hseKeyHandle_t)
+	 */
+	uint8_t reserved[];
+} __packed;
+#endif /* CFG_HSE_EMBED_KEYHANDLES */
+
+#ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
 #define HSE_IV_LENGTH	16
 
 /* Create and import a dummy KEK in the indicated key slot.
@@ -71,14 +99,13 @@ static TEE_Result import_dummy_kek(hseKeyHandle_t dummy_kek, size_t kek_size)
  * So while we won't be trying to waste code decrypting the @key_handle after
  * export, we will instead modify the Xtest test vectors.
  */
-static TEE_Result hse_derivecopy_and_export(hseKeyHandle_t key_handle,
-					    hseKeyHandle_t dummy_kek_handle,
-					    uint8_t *exported_buf,
-					    size_t exported_buf_len)
+static TEE_Result hse_derivecopy_and_export_dbg(hseKeyHandle_t key_handle,
+						hseKeyHandle_t dummy_kek_handle,
+						uint8_t *exported_buf,
+						size_t exported_buf_len)
 {
 	hseKeyHandle_t copied_key_handle;
 	TEE_Result ret = TEE_SUCCESS;
-	hseKeyDeriveCopyKeySrv_t *copy_req = NULL;
 	hseExportKeySrv_t *export_req = NULL;
 	struct hse_buf *exported_key_inf, *exported_key_buf, *exported_key_size,
 		       *iv;
@@ -98,24 +125,9 @@ static TEE_Result hse_derivecopy_and_export(hseKeyHandle_t key_handle,
 		ret = TEE_ERROR_STORAGE_NOT_AVAILABLE;
 		goto out;
 	}
-	srv_desc.srvId = HSE_SRV_ID_KEY_DERIVE_COPY;
-	copy_req = &srv_desc.hseSrv.keyDeriveCopyKeyReq;
-	memset(&copy_req->keyInfo, 0, sizeof(copy_req->keyInfo));
 
-	copy_req->keyHandle = key_handle;
-	copy_req->startOffset = 0;
-	copy_req->targetKeyHandle = copied_key_handle;
-	/* Must have a KF_USAGE flag, otherwise DeriveCopy will fail.
-	 * We don't really care about the flags we're setting on the target key,
-	 * as all we want from it is to be eventually exported.
-	 */
-	copy_req->keyInfo.keyFlags =
-				HSE_KF_ACCESS_EXPORTABLE | HSE_KF_USAGE_SIGN;
-	copy_req->keyInfo.keyBitLen =
-				(uint16_t)HSE_BYTES_TO_BITS(exported_buf_len);
-	copy_req->keyInfo.keyType = HSE_KEY_TYPE_HMAC;
-
-	ret = hse_srv_req_sync(HSE_CHANNEL_ANY, &srv_desc);
+	ret = hse_derivecopy(key_handle, copied_key_handle, HSE_KEY_TYPE_HMAC,
+			     exported_buf_len);
 	if (ret != TEE_SUCCESS) {
 		EMSG("DeriveCopy error");
 		goto err_derive_copy;
@@ -225,11 +237,7 @@ static TEE_Result import_pbkdf2_password(hseKeyHandle_t *passwd_key_handle,
 		goto out;
 	}
 
-	/* Import the password in the RAM catalog for now.
-	 *
-	 * NOTE: Eventually, the customer may want to pre-provision the password
-	 * in the NVM catalog, and retrieve its key handle at this point.
-	 */
+	/* Import the password in the RAM catalog. */
 	ret = hse_acquire_and_import_key(passwd_key_handle, &key_info,
 					 NULL, NULL, key_buf);
 	if (ret != TEE_SUCCESS) {
@@ -242,7 +250,6 @@ static TEE_Result import_pbkdf2_password(hseKeyHandle_t *passwd_key_handle,
 
 free_key_buf:
 	hse_buf_free(key_buf);
-	key_buf = NULL;
 out:
 	return ret;
 }
@@ -302,13 +309,42 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 	hseKeyHandle_t passwd_key_handle;
 	struct hse_buf *salt_buf = NULL;
 #ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
-	hseKeyHandle_t dummy_kek_handle, derived_key_handle;
+	hseKeyHandle_t dummy_kek_handle;
 #endif
+	hseKeyHandle_t derived_key_handle;
 	TEE_Result ret = TEE_SUCCESS;
 	hsePBKDF2Scheme_t *pbkdf2_sch;
+#if defined(CFG_HSE_EMBED_KEYHANDLES)
+	struct pbkdf2_password_buf *embed_password = (void *)password;
+	struct pbkdf2_derived_key_buf *embed_derived_key = (void *)derived_key;
+	/* Key type and handle passed from the user/TA as part of the embedded
+	 * buffer metadata.
+	 */
+	hseKeyType_t req_key_type;
+	hseKeyHandle_t req_key_handle;
+#endif
 	HSE_SRV_DESC_INIT(srv_desc);
 	HSE_SRV_TYPE_INIT(hseKeyDeriveSrv_t, pbkdf2_req);
 
+#if defined(CFG_HSE_EMBED_KEYHANDLES)
+	/* At least the key catalog should be valid. In no case should the key
+	 * handle be invalid.
+	 */
+	if (embed_password->metadata.key_handle == HSE_INVALID_KEY_HANDLE)
+		return TEE_ERROR_BAD_PARAMETERS;
+	/* derived_key_len still represents the expected length of the actually
+	 * derived (albeit inaccessible) key; we just reasonably assume it
+	 * should be longer than the size we need to send back a key handle
+	 */
+	if (derived_key_len <= sizeof(hseKeyHandle_t))
+		return TEE_ERROR_SHORT_BUFFER;
+	if (password_len <= sizeof(struct pbkdf2_in_metadata))
+		return TEE_ERROR_SHORT_BUFFER;
+
+	/* Account for the metadata in the incoming "password" buf */
+	password_len -= sizeof(struct pbkdf2_in_metadata);
+	password = embed_password->password;
+#endif
 	DMSG("password_len=%ld, iteration_count=%d, derived_key_len=%lu",
 	     password_len, iteration_count, derived_key_len);
 
@@ -350,11 +386,60 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 	}
 	DMSG("HSE PBKDF2 service request succeeded");
 
-#ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
-#define DUMMY_AES_KEK_SIZE	32
-
 	derived_key_handle = passwd_key_handle;
 
+#if defined(CFG_HSE_EMBED_KEYHANDLES)
+	/* Figure out the key type and storage that the user/TA is requesting */
+	req_key_type = embed_password->metadata.key_type;
+
+	switch (GET_CATALOG_ID(embed_password->metadata.key_handle)) {
+	case HSE_KEY_CATALOG_ID_NVM:
+		/* In this case, we expect the user/TA to fully manage
+		 * the key storage for the derived key, and the target
+		 * key handle to already be a valid one. No need for
+		 * the driver to allocate it.
+		 */
+		req_key_handle = embed_password->metadata.key_handle;
+		break;
+	case HSE_KEY_CATALOG_ID_RAM:
+		/* In this case, the driver will try to allocate
+		 * the key handle and return it to the user/TA.
+		 *
+		 * TODO at the moment, there is no straightforward way
+		 * for the user/TA to dynamically erase an acquired
+		 * RAM key slot.
+		 */
+		req_key_handle = hse_keyslot_acquire(req_key_type);
+		if (req_key_handle == HSE_INVALID_KEY_HANDLE) {
+			ret = TEE_ERROR_STORAGE_NOT_AVAILABLE;
+			goto err_hse_keyslot_acquire;
+		}
+		break;
+	default:
+		EMSG("Unsupported catalog ID");
+		goto err_unsupported_catalog_id;
+	}
+
+	/* Convert derived_key_handle to type req_key_type
+	 * and store it in the location of req_key_handle
+	 */
+	ret = hse_derivecopy(derived_key_handle, req_key_handle, req_key_type,
+			     derived_key_len);
+	if (ret != TEE_SUCCESS) {
+		EMSG("hse_derivecopy() failed");
+		/* Release the RAM acquired key slot.
+		 * If it was in fact an NVM slot (user-managed), this function
+		 * would bail out without actually changing the NVM catalog.
+		 */
+		hse_keyslot_release(req_key_handle);
+		goto err_hse_derivecopy;
+	}
+
+	/* Return the converted key handle to the user/TA */
+	embed_derived_key->key_handle = req_key_handle;
+#else
+#ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
+#define DUMMY_AES_KEK_SIZE	32
 	/* Symmetric/secret keys cannot be exported unencrypted. So, even for
 	 * unit-testing purposes, we cannot extract the plain-text derived key
 	 * from the derived_key_handle.
@@ -370,8 +455,9 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 		goto err_import_dummy_kek;
 	}
 
-	ret = hse_derivecopy_and_export(derived_key_handle, dummy_kek_handle,
-					derived_key, derived_key_len);
+	ret = hse_derivecopy_and_export_dbg(derived_key_handle,
+					    dummy_kek_handle, derived_key,
+					    derived_key_len);
 	if (ret != TEE_SUCCESS) {
 		EMSG("Error derive, copy & exporting");
 		goto erase_dummy_kek;
@@ -380,9 +466,17 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 	DMSG("Dumping exported (encrypted) key...");
 	DHEXDUMP(derived_key, derived_key_len);
 #else
-#error "Hello Embedded Key Handles"
-#endif
+	/* Shouldn't be here. */
+#error No method for returning the PBKDF2 derived key (or handle) back \
+to the user / TA. Bailing out...
+#endif /* CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG */
+#endif /* CFG_HSE_EMBED_KEYHANDLES */
 
+#if defined(CFG_HSE_EMBED_KEYHANDLES)
+err_hse_derivecopy:
+err_unsupported_catalog_id:
+err_hse_keyslot_acquire:
+#endif
 #ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
 erase_dummy_kek:
 	hse_erase_provisioned_key(dummy_kek_handle);
