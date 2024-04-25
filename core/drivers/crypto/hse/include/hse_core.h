@@ -67,6 +67,8 @@ TEE_Result hse_acquire_and_import_key(hseKeyHandle_t *handle,
 				      struct hse_buf *key2);
 void hse_erase_key(hseKeyHandle_t handle);
 void hse_release_and_erase_key(hseKeyHandle_t handle);
+TEE_Result hse_derivecopy(hseKeyHandle_t from_handle, hseKeyHandle_t to_handle,
+			  hseKeyType_t to_type, size_t key_len);
 
 TEE_Result hse_stream_channel_acquire(uint8_t *channel, uint8_t *stream_id);
 void hse_stream_channel_release(uint8_t stream_id);
@@ -76,5 +78,4 @@ void hse_ctr_inc(struct hse_buf *iv, size_t blks, size_t blocksize);
 
 hseKeyHandle_t hse_get_embedded_handle(hseKeyType_t type, hseKeyFlags_t flags,
 				       uint8_t *buf, size_t size);
-
 #endif /* HSE_CORE_H */
