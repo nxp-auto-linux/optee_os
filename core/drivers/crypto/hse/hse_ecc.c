@@ -27,10 +27,8 @@ static bool is_ecc_key_supported(uint32_t type)
 	switch (type) {
 	case TEE_TYPE_ECDSA_KEYPAIR:
 	case TEE_TYPE_ECDSA_PUBLIC_KEY:
-#ifdef CFG_NXP_HSE_ECDH_DRV
 	case TEE_TYPE_ECDH_KEYPAIR:
 	case TEE_TYPE_ECDH_PUBLIC_KEY:
-#endif
 		return true;
 	default:
 		return false;
@@ -699,11 +697,13 @@ out:
 }
 #else
 static TEE_Result
-hse_ecc_shared_secret(struct drvcrypt_secret_data *sdata __unused)
+hse_ecc_shared_secret(struct drvcrypt_secret_data *sdata)
 {
-	return TEE_SUCCESS;
+	return pair_ops->shared_secret(sdata->key_priv, sdata->key_pub,
+				       sdata->secret.data,
+				       &sdata->secret.length);
 }
-#endif
+#endif /* CFG_NXP_HSE_ECDH_DRV */
 
 static struct drvcrypt_ecc hse_ecc = {
 	.alloc_keypair = hse_alloc_keypair,
