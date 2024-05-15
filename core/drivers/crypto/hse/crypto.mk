@@ -60,16 +60,15 @@ $(call force,CFG_CRYPTO_DRV_HASH,y)
 CFG_HSE_MAX_HASH_BLK_SIZE ?= 6400
 endif
 
-# HSE ECC Driver is disabled by default, to use it set
-# CFG_NXP_HSE_ECC_DRV to y. The default implementation
-# does not use the ECDH driver, but it can also be
-# enabled manually by setting CFG_NXP_HSE_ECDH_DRV=y
-CFG_NXP_HSE_ECC_DRV ?= n
+# Enable HSE ECC Driver
+# The default implementation does not use the ECDH driver,
+# but it can be enabled manually by setting CFG_NXP_HSE_ECDH_DRV=y
+CFG_NXP_HSE_ECC_DRV ?= y
 CFG_NXP_HSE_ECDH_DRV ?= n
 ifeq ($(CFG_NXP_HSE_ECC_DRV),y)
 $(call force,CFG_CRYPTO_DRV_ECC,y)
-ifeq ($(CFG_NXP_HSE_ECDH_DRV),y)
 
+ifeq ($(CFG_NXP_HSE_ECDH_DRV),y)
 ECDH_COMP_FW_VERSION=2
 ifeq ($(shell test $(HSE_FW_MAJORVER) -lt $(ECDH_COMP_FW_VERSION); echo $$?), 0)
 $(error HSE ECDH can be enabled only for HSE Firmware versions greater than \
