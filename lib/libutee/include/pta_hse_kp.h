@@ -64,6 +64,9 @@
  */
 #define HSE_KF_USAGE_VERIFY		((uint16_t)1U << 3U)
 
+/* Key is used for key exchange protocol (e.g. ECDH).*/
+#define HSE_KF_USAGE_EXCHANGE		((uint16_t)1U << 4U)
+
 /* Key may be used as a base key for deriving other keys. */
 #define HSE_KF_USAGE_DERIVE		((uint16_t)1U << 5U)
 
