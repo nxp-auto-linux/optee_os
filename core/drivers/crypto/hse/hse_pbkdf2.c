@@ -479,7 +479,7 @@ err_hse_keyslot_acquire:
 #endif
 #ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
 erase_dummy_kek:
-	hse_erase_key(dummy_kek_handle);
+	hse_erase_provisioned_key(dummy_kek_handle);
 err_import_dummy_kek:
 #endif
 err_key_derive_req:
