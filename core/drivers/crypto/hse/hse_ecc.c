@@ -3,6 +3,7 @@
  * Copyright 2023-2024 NXP
  */
 
+#include <crypto/crypto_hse.h>
 #include <crypto/crypto_impl.h>
 #include <drvcrypt.h>
 #include <drvcrypt_acipher.h>
@@ -498,7 +499,6 @@ static TEE_Result hse_derivecopy_and_export(hseKeyHandle_t key_handle,
 		ret = TEE_ERROR_STORAGE_NOT_AVAILABLE;
 		goto out;
 	}
-	hse_erase_key(copied_key_handle);
 	srv_desc.srvId = HSE_SRV_ID_KEY_DERIVE_COPY;
 	copy_req = &srv_desc.hseSrv.keyDeriveCopyKeyReq;
 	copy_req->keyHandle = key_handle;
@@ -659,7 +659,6 @@ static TEE_Result hse_ecc_shared_secret(struct drvcrypt_secret_data *sdata)
 		res = TEE_ERROR_STORAGE_NO_SPACE;
 		goto out;
 	}
-	hse_erase_key(dest_key);
 	srv_desc.srvId = HSE_SRV_ID_DH_COMPUTE_SHARED_SECRET;
 	srv_desc.hseSrv.dhComputeSecretReq.peerPubKeyHandle = pub_key;
 	srv_desc.hseSrv.dhComputeSecretReq.privKeyHandle = priv_key;
@@ -673,7 +672,7 @@ static TEE_Result hse_ecc_shared_secret(struct drvcrypt_secret_data *sdata)
 	dummy_kek = GET_KEY_HANDLE(HSE_KEY_CATALOG_ID_NVM,
 				   CFG_HSE_ECC_DUMMY_KEK_GROUP_ID,
 				   CFG_HSE_ECC_DUMMY_KEK_SLOT_ID);
-	hse_erase_key(dummy_kek);
+	hse_erase_provisioned_key(dummy_kek);
 	res = import_dummy_kek(dummy_kek, DUMMY_AES_KEK_SIZE);
 	if (res != TEE_SUCCESS)
 		goto out;
@@ -692,7 +691,7 @@ out:
 	hse_release_and_erase_key(pub_key);
 	hse_release_and_erase_key(priv_key);
 	hse_keyslot_release(dest_key);
-	hse_release_and_erase_key(dummy_kek);
+	hse_erase_provisioned_key(dummy_kek);
 	return res;
 }
 #else
