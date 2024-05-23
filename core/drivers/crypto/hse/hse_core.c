@@ -713,10 +713,6 @@ hseKeyHandle_t hse_get_embedded_handle(hseKeyType_t type, hseKeyFlags_t flags,
 	catalog_id = GET_CATALOG_ID(handle);
 	group_id = GET_GROUP_IDX(handle);
 
-	/* Only NVM Catalog is used for static key handles */
-	if (catalog_id != HSE_KEY_CATALOG_ID_NVM)
-		return HSE_INVALID_KEY_HANDLE;
-
 	/* Do not use a keygroup that's dynamically used by the driver */
 	keygroup = hse_get_keygroup_by_id(catalog_id, group_id);
 	if (keygroup)
