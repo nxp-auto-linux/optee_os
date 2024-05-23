@@ -924,6 +924,9 @@ void hse_erase_key(hseKeyHandle_t handle)
 	    catalog_id != HSE_KEY_CATALOG_ID_NVM)
 		return;
 
+	if (!hse_get_keygroup_by_id(catalog_id, GET_GROUP_IDX(handle)))
+		return;
+
 	srv_desc.srvId = HSE_SRV_ID_ERASE_KEY;
 	erase_key_req->keyHandle = handle;
 	erase_key_req->eraseKeyOptions = HSE_ERASE_NOT_USED;
