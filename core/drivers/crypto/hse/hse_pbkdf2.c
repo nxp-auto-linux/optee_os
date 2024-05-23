@@ -389,36 +389,8 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 	derived_key_handle = passwd_key_handle;
 
 #if defined(CFG_HSE_EMBED_KEYHANDLES)
-	/* Figure out the key type and storage that the user/TA is requesting */
 	req_key_type = embed_password->metadata.key_type;
-
-	switch (GET_CATALOG_ID(embed_password->metadata.key_handle)) {
-	case HSE_KEY_CATALOG_ID_NVM:
-		/* In this case, we expect the user/TA to fully manage
-		 * the key storage for the derived key, and the target
-		 * key handle to already be a valid one. No need for
-		 * the driver to allocate it.
-		 */
-		req_key_handle = embed_password->metadata.key_handle;
-		break;
-	case HSE_KEY_CATALOG_ID_RAM:
-		/* In this case, the driver will try to allocate
-		 * the key handle and return it to the user/TA.
-		 *
-		 * TODO at the moment, there is no straightforward way
-		 * for the user/TA to dynamically erase an acquired
-		 * RAM key slot.
-		 */
-		req_key_handle = hse_keyslot_acquire(req_key_type);
-		if (req_key_handle == HSE_INVALID_KEY_HANDLE) {
-			ret = TEE_ERROR_STORAGE_NOT_AVAILABLE;
-			goto err_hse_keyslot_acquire;
-		}
-		break;
-	default:
-		EMSG("Unsupported catalog ID");
-		goto err_unsupported_catalog_id;
-	}
+	req_key_handle = embed_password->metadata.key_handle;
 
 	/* Convert derived_key_handle to type req_key_type
 	 * and store it in the location of req_key_handle
@@ -427,10 +399,6 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 			     derived_key_len);
 	if (ret != TEE_SUCCESS) {
 		EMSG("hse_derivecopy() failed");
-		/* Release the RAM acquired key slot.
-		 * If it was in fact an NVM slot (user-managed), this function
-		 * would bail out without actually changing the NVM catalog.
-		 */
 		hse_keyslot_release(req_key_handle);
 		goto err_hse_derivecopy;
 	}
@@ -474,8 +442,6 @@ to the user / TA. Bailing out...
 
 #if defined(CFG_HSE_EMBED_KEYHANDLES)
 err_hse_derivecopy:
-err_unsupported_catalog_id:
-err_hse_keyslot_acquire:
 #endif
 #ifdef CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG
 erase_dummy_kek:
