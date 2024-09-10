@@ -112,7 +112,7 @@ endif
 
 # Enable Hardware Unique Key retrieval from HSE
 # This key is derived from HSE's hardware root of trust
-CFG_NXP_HSE_HUK_DRV ?= y
+CFG_NXP_HSE_HUK_DRV ?= n
 
 # Enable the Key Provisioning Pseudo-Trusted Application
 CFG_HSE_KP_PTA ?= y

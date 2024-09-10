@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2022-2023 NXP
+ * Copyright 2022-2024 NXP
  */
 
 #include <assert.h>
 #include <hse_core.h>
 #include <hse_interface.h>
+#include <hse_kp.h>
 #include <hse_services.h>
 #include <kernel/tee_common_otp.h>
 #include <tee/cache.h>
@@ -136,7 +137,7 @@ static TEE_Result hse_copy_and_extract(hseKeyHandle_t src_handle,
 	srv_desc.hseSrv.exportKeyReq.pKey[2] = hse_buf_get_paddr(keybuf);
 	srv_desc.hseSrv.exportKeyReq.pKeyLen[2] = hse_buf_get_paddr(keysize);
 	srv_desc.hseSrv.exportKeyReq.cipher.cipherKeyHandle =
-		HSE_ROM_KEY_AES256_KEY1;
+		HSE_NVM_KEK_HANDLE;
 	srv_desc.hseSrv.exportKeyReq.keyContainer.authKeyHandle =
 		HSE_INVALID_KEY_HANDLE;
 
@@ -153,6 +154,9 @@ out:
 	hse_buf_free(keysize);
 	hse_buf_free(keybuf);
 	hse_buf_free(keyinf);
+
+	if (ret == TEE_ERROR_BAD_STATE)
+		DMSG("KEK might not be imported or improperly configured");
 
 	return ret;
 }
@@ -184,8 +188,10 @@ TEE_Result hse_retrieve_huk(void)
 	}
 
 	hmac_handle = hse_keyslot_acquire(HSE_KEY_TYPE_HMAC);
-	if (hmac_handle == HSE_INVALID_KEY_HANDLE)
+	if (hmac_handle == HSE_INVALID_KEY_HANDLE) {
+		ret = TEE_ERROR_BUSY;
 		goto out;
+	}
 
 	ret = hse_copy_and_extract(secret_handle, hmac_handle, stored_key);
 	if (ret != TEE_SUCCESS) {
@@ -207,6 +213,9 @@ out:
 TEE_Result tee_otp_get_hw_unique_key(struct tee_hw_unique_key *hwkey)
 {
 	COMPILE_TIME_ASSERT(sizeof(stored_key) >= sizeof(hwkey->data));
+
+	if (!key_retrieved)
+		return TEE_ERROR_SECURITY;
 
 	memcpy(&hwkey->data[0], &stored_key[0], sizeof(hwkey->data));
 
