@@ -1316,8 +1316,10 @@ static TEE_Result crypto_driver_init(void)
 
 	if (IS_ENABLED(CFG_NXP_HSE_HUK_DRV)) {
 		err = hse_retrieve_huk();
-		if (err != TEE_SUCCESS)
-			IMSG("Could not retrieve HSE HUK. Using default HUK");
+		if (err != TEE_SUCCESS) {
+			EMSG("HSE HUK retreival failed with err 0x%x", err);
+			goto out_err;
+		}
 	}
 
 	IMSG("HSE is successfully initialized");
