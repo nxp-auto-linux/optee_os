@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * Copyright 2023 NXP
+ * Copyright 2023-2024 NXP
  */
+
+#ifndef HSE_KP_H
+#define HSE_KP_H
 
 #include <hse_interface.h>
 
@@ -36,3 +39,5 @@ struct hse_kp_payload {
 	uint32_t enckey_size;
 	uint8_t enckey[HSE_SYM_KEY_SIZE];
 };
+
+#endif /* HSE_KP_H */
