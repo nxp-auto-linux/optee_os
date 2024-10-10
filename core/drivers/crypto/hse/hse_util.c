@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * Copyright 2022-2023 NXP
+ * Copyright 2022-2024 NXP
  */
 
 #include <hse_core.h>
@@ -32,7 +32,7 @@ struct hse_buf {
  * and take over whole line(s) of cache – this is a precautionary
  * measure so that other cache operations on neighboring data would
  * not interfere with these buffers. Cache operations such as flushes/
- * invalidations are performed to ensure that the posibly cached data
+ * invalidations are performed to ensure that the possibly cached data
  * is coherent with the main memory as HSE will fetch data from the main
  * memory upon executing the service request.
  *
@@ -129,7 +129,10 @@ TEE_Result hse_buf_put_data(struct hse_buf *buf, const void *data, size_t size,
 	if (ADD_OVERFLOW(offset, size, &end_offset))
 		return TEE_ERROR_OVERFLOW;
 
-	if (end_offset > buf->size || !data)
+	if (!size)
+		return TEE_SUCCESS;
+
+	if (!buf || end_offset > buf->size || !data)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	memcpy(buf->data + offset, data, size);
@@ -155,7 +158,10 @@ TEE_Result hse_buf_get_data(struct hse_buf *buf, void *data, size_t size,
 	if (ADD_OVERFLOW(offset, size, &end_offset))
 		return TEE_ERROR_OVERFLOW;
 
-	if (end_offset > buf->size || !data)
+	if (!size)
+		return TEE_SUCCESS;
+
+	if (!buf || end_offset > buf->size || !data)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	res = cache_operation(TEE_CACHEINVALIDATE, buf->data + offset, size);
@@ -256,12 +262,17 @@ paddr_t hse_buf_get_paddr(struct hse_buf *buf)
  * @blocksize: size of the block -- 16 for AES-CTR. The iv has the size
  *             of the block size.
  */
-void hse_ctr_inc(struct hse_buf *iv, size_t blks, size_t blocksize)
+TEE_Result hse_ctr_inc(struct hse_buf *iv, size_t blks, size_t blocksize)
 {
+	if (!iv)
+		return TEE_ERROR_BAD_PARAMETERS;
+
 	for (; blks > 0; blks--)
 		for (int64_t i = blocksize - 1; i >= 0; i--) {
 			iv->data[i] = (iv->data[i] + 1) & 0xff;
 			if (iv->data[i])
 				break;
 		}
+
+	return TEE_SUCCESS;
 }
