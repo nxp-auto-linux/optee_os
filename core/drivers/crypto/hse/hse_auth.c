@@ -385,7 +385,10 @@ hse_authenc_update_payload(struct drvcrypt_authenc_update_payload *d)
 		EMSG("hse_srv_req_sync returned with err 0x%x", res);
 		goto out;
 	}
-	hse_ctr_inc(hse_ctx->iv, blks, hse_ctx->alg_tpl->blocksize);
+	res = hse_ctr_inc(hse_ctx->iv, blks, hse_ctx->alg_tpl->blocksize);
+	if (res != TEE_SUCCESS)
+		goto out;
+
 	hse_buf_get_data(output, d->dst.data, input_len, 0);
 	d->dst.length = input_len;
 	if (rem) {

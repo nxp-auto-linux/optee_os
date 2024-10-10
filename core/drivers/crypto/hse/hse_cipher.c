@@ -395,7 +395,9 @@ static TEE_Result hse_cipher_update(struct drvcrypt_cipher_update *dupdate)
 		rem_size = src_len % blocksize;
 		blks_len = src_len - rem_size;
 
-		hse_ctr_inc(ctx->iv, blks_num, blocksize);
+		ret = hse_ctr_inc(ctx->iv, blks_num, blocksize);
+		if (ret != TEE_SUCCESS)
+			goto out;
 
 		memcpy(prev_data, src_data + blks_len, rem_size);
 		ctx->prev_size = rem_size;
