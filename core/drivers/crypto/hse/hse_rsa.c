@@ -466,13 +466,13 @@ static TEE_Result hse_rsa_enc_req(struct drvcrypt_rsa_ed *rsa_data,
 		goto out;
 	}
 
-	hse_out = hse_buf_alloc(out_buf->length);
+	hse_out = hse_buf_alloc(rsa_data->key.n_size);
 	if (!hse_out) {
 		res = TEE_ERROR_OUT_OF_MEMORY;
 		goto out;
 	}
 
-	hse_out_len = hse_buf_init(&out_buf->length, sizeof(uint32_t));
+	hse_out_len = hse_buf_init(&rsa_data->key.n_size, sizeof(uint32_t));
 	if (!hse_out_len) {
 		res = TEE_ERROR_OUT_OF_MEMORY;
 		goto out;
@@ -493,7 +493,13 @@ static TEE_Result hse_rsa_enc_req(struct drvcrypt_rsa_ed *rsa_data,
 	}
 
 	hse_buf_get_data(hse_out_len, &out_len, sizeof(uint32_t), 0);
-	hse_buf_get_data(hse_out, out_buf->data, out_buf->length, 0);
+	if (out_buf->length < out_len) {
+		res = TEE_ERROR_SHORT_BUFFER;
+		out_buf->length = out_len;
+		goto out;
+	}
+
+	hse_buf_get_data(hse_out, out_buf->data, out_len, 0);
 
 	/* Remove the trailing zeros. Leave one zero if output is only zeros */
 	if (rsa_data->rsa_id == DRVCRYPT_RSA_NOPAD)
