@@ -155,7 +155,8 @@ static TEE_Result hse_import_rsakey(struct hse_buf *e, struct hse_buf *n,
 
 static TEE_Result hse_import_keypair(struct rsa_keypair *key,
 				     hseKeyHandle_t *key_handle,
-				     hseKeyFlags_t flag)
+				     hseKeyFlags_t flag,
+					 bool *has_embedded_handle)
 {
 	TEE_Result ret = TEE_SUCCESS;
 	struct hse_buf *e = NULL, *n = NULL, *d = NULL;
@@ -173,8 +174,10 @@ static TEE_Result hse_import_keypair(struct rsa_keypair *key,
 	/* First, check if there's an embedded key handle */
 	*key_handle = hse_get_rsa_embedded_handle(HSE_KEY_TYPE_RSA_PAIR, flag,
 						  key->n);
-	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+	if (*key_handle != HSE_INVALID_KEY_HANDLE) {
+		*has_embedded_handle = true;
 		return TEE_SUCCESS;
+	}
 
 	e_len = crypto_bignum_num_bytes(key->e);
 	n_len = crypto_bignum_num_bytes(key->n);
@@ -222,7 +225,8 @@ out:
 
 static TEE_Result hse_import_pubkey(struct rsa_public_key *key,
 				    hseKeyHandle_t *key_handle,
-				    hseKeyFlags_t flag)
+				    hseKeyFlags_t flag,
+					bool *has_embedded_handle)
 {
 	TEE_Result ret = TEE_SUCCESS;
 	struct hse_buf *e = NULL, *n = NULL, *d = NULL;
@@ -240,8 +244,10 @@ static TEE_Result hse_import_pubkey(struct rsa_public_key *key,
 	/* First, check if there's an embedded key handle */
 	*key_handle = hse_get_rsa_embedded_handle(HSE_KEY_TYPE_RSA_PUB, flag,
 						  key->n);
-	if (*key_handle != HSE_INVALID_KEY_HANDLE)
+	if (*key_handle != HSE_INVALID_KEY_HANDLE) {
+		*has_embedded_handle = true;
 		return TEE_SUCCESS;
+	}
 
 	e_len = crypto_bignum_num_bytes(key->e);
 	n_len = crypto_bignum_num_bytes(key->n);
@@ -429,12 +435,13 @@ static TEE_Result hse_rsa_enc_req(struct drvcrypt_rsa_ed *rsa_data,
 	hseKeyHandle_t key_handle = HSE_INVALID_KEY_HANDLE;
 	struct drvcrypt_buf *in_buf, *out_buf;
 	uint32_t off = 0, out_len;
+	bool has_embedded_handle = false;
 
 	res = (direction == HSE_CIPHER_DIR_ENCRYPT) ?
 	hse_import_pubkey(rsa_data->key.key, &key_handle,
-			  HSE_KF_USAGE_ENCRYPT) :
+			  HSE_KF_USAGE_ENCRYPT, &has_embedded_handle) :
 	hse_import_keypair(rsa_data->key.key, &key_handle,
-			   HSE_KF_USAGE_DECRYPT);
+			   HSE_KF_USAGE_DECRYPT, &has_embedded_handle);
 
 	if (res == TEE_ERROR_NOT_SUPPORTED) {
 		res = (direction == HSE_CIPHER_DIR_ENCRYPT) ?
@@ -466,13 +473,15 @@ static TEE_Result hse_rsa_enc_req(struct drvcrypt_rsa_ed *rsa_data,
 		goto out;
 	}
 
-	hse_out = hse_buf_alloc(rsa_data->key.n_size);
+	hse_out = hse_buf_alloc(has_embedded_handle ? out_buf->length :
+				rsa_data->key.n_size);
 	if (!hse_out) {
 		res = TEE_ERROR_OUT_OF_MEMORY;
 		goto out;
 	}
 
-	hse_out_len = hse_buf_init(&rsa_data->key.n_size, sizeof(uint32_t));
+	hse_out_len = hse_buf_init(has_embedded_handle ? &out_buf->length :
+				   &rsa_data->key.n_size, sizeof(uint32_t));
 	if (!hse_out_len) {
 		res = TEE_ERROR_OUT_OF_MEMORY;
 		goto out;
@@ -601,12 +610,13 @@ static TEE_Result hse_rsa_sign_req(struct drvcrypt_rsa_ssa *ssa_data,
 	TEE_Result res = TEE_SUCCESS;
 	hseKeyHandle_t key_handle;
 	struct hse_buf *message = NULL, *sign_len = NULL, *signature = NULL;
+	bool has_embedded_handle = false;
 
 	res = (direction == HSE_AUTH_DIR_GENERATE) ?
 	hse_import_keypair(ssa_data->key.key, &key_handle,
-			   HSE_KF_USAGE_SIGN) :
+			   HSE_KF_USAGE_SIGN, &has_embedded_handle) :
 	hse_import_pubkey(ssa_data->key.key, &key_handle,
-			  HSE_KF_USAGE_VERIFY);
+			  HSE_KF_USAGE_VERIFY, &has_embedded_handle);
 
 	if (res == TEE_ERROR_NOT_SUPPORTED) {
 		res = (direction == HSE_AUTH_DIR_GENERATE) ?
