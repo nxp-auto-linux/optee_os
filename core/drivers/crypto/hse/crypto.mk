@@ -76,7 +76,7 @@ or equal to major version $(ECDH_COMP_FW_VERSION))
 endif
 
 # Last keyslot from 8th group (AES) in NVM catalog
-CFG_HSE_ECC_DUMMY_KEK_GROUP_ID ?= 8
+CFG_HSE_ECC_DUMMY_KEK_GROUP_ID ?= 3
 CFG_HSE_ECC_DUMMY_KEK_SLOT_ID ?= 4
 endif
 endif
@@ -134,7 +134,7 @@ ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
 # Make sure they don't overlap with the driver's managed key groups (see
 # hse-keygroup-define below).
 CFG_HSE_PBKDF2_DUMMY_KEK_SLOT_ID=4
-CFG_HSE_PBKDF2_DUMMY_KEK_GROUP_ID=8
+CFG_HSE_PBKDF2_DUMMY_KEK_GROUP_ID=3
 $(call force,CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG,y)
 else
 # We don't support this combination of flags. Just fall back to the default
@@ -175,7 +175,7 @@ endef
 # the crypto drivers do not need to use persistent keys. RSA key pair type
 # groups can only reside in the NVM catalog (by HSE Firmware design)
 
-$(eval $(call hse-keygroup-define, AES, $(HSE_RAM_CATALOG), 2, 7))
+$(eval $(call hse-keygroup-define, AES, $(HSE_RAM_CATALOG), 2, 6))
 $(eval $(call hse-keygroup-define, SHARED_SECRET, $(HSE_RAM_CATALOG), 3, 1))
 $(eval $(call hse-keygroup-define, HMAC, $(HSE_RAM_CATALOG), 4, 3))
 # UNIT TEST / DEBUG ONLY
@@ -183,9 +183,9 @@ $(eval $(call hse-keygroup-define, HMAC, $(HSE_RAM_CATALOG), 4, 3))
 #ifeq ($(CFG_HSE_PBKDF2_EXPORT_DERIVED_KEY_DBG), y)
 #$(eval $(call hse-keygroup-define, AES_NVM, $(HSE_NVM_CATALOG), 8, 10))
 #endif
-$(eval $(call hse-keygroup-define, ECCPAIR, $(HSE_NVM_CATALOG), 10, 1))
-$(eval $(call hse-keygroup-define, ECCPUB, $(HSE_NVM_CATALOG), 11, 1))
-$(eval $(call hse-keygroup-define, RSAPAIR, $(HSE_NVM_CATALOG), 12, 2))
-$(eval $(call hse-keygroup-define, RSAPUB, $(HSE_NVM_CATALOG), 13, 2))
+$(eval $(call hse-keygroup-define, ECCPAIR, $(HSE_NVM_CATALOG), 5, 1))
+$(eval $(call hse-keygroup-define, ECCPUB, $(HSE_NVM_CATALOG), 6, 1))
+$(eval $(call hse-keygroup-define, RSAPAIR, $(HSE_NVM_CATALOG), 7, 2))
+$(eval $(call hse-keygroup-define, RSAPUB, $(HSE_NVM_CATALOG), 8, 2))
 
 endif # CFG_NXP_HSE
